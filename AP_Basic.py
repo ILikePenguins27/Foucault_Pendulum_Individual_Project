@@ -1,0 +1,105 @@
+#
+"""
+A sample program to solve the system of equations
+
+dx/dt  = vx
+dvx/dt = -goL*x-gamma*vx*vx
+dy/dt  = vy
+dvy/dt = -goL*y-gamma*vy*vy
+
+@author: Bernard
+"""
+import math
+from inspect import unwrap
+
+import numpy
+import numpy as np
+import ODE_RK4 
+import matplotlib.pyplot as plt
+
+# Some
+g = 9.81
+L = 67        # L is the length of the pendulum
+gamma = 0.01     # friction parameter
+V0 = [3,0,0,0] # the initial condition [x0,vx0,y0,vy0]
+# last IC was changed from 0.1 to 0 to prevent ambiguity in oscillations because otherwise the pendulum would be spinning in an ellipse
+dt = 0.001
+fig_dt = 0.01
+t0 = 0
+t_end = 3600
+m = 28
+omega = 2*numpy.pi/86400
+Re = 6.371e6
+sigma = math.radians(41.15)
+#sigma = math.radians(138.85)
+
+#####################################################
+# The function describing the right and side of the equation
+# dV/dt = F(t,V)
+# where V is a vector containing the current position (x,y) and corresponding
+# speeds (vx,vy)of the pendulum in the order (x, vx, y, vy)
+# It returns the right hand side of teh equation
+####################################################
+def F(t,V):
+    eq = np.array([0,0,0,0], dtype=float)
+    x  = V[0]
+    vx = V[1]
+    y  = V[2]
+    vy = V[3]
+    z = -math.sqrt(L*L-x*x-y*y)
+    vz = (x*vx+y*vy)/math.sqrt(L*L-x*x-y*y) #calculated from directly differentiating z
+    Eqx = 2*omega*math.cos(sigma)*vy+omega*omega*Re*math.cos(sigma)*math.sin(sigma)-gamma/m*math.fabs(vx)*vx
+    Eqy = -2*omega*math.sin(sigma)*vz-2*omega*math.cos(sigma)*vx-gamma/m*math.fabs(vy)*vy
+    Eqz = 2*omega*math.sin(sigma)*vy-g-gamma/m*math.fabs(vz)*vz
+    eq[0] = vx
+    eq[1] = 1/(L*L+x*x+y*y)*(Eqx*(L*L+y*y-x*x)-2*Eqy*x*y-Eqz*x*z+x/(z*z)*((vx*y-vy*x)*(vx*y-vy*x)-L*L*(vx*vx+vy*vy)))
+    eq[2] = vy
+    eq[3] = 1/(L*L+x*x+y*y)*(Eqy*(L*L+x*x-y*y)-2*Eqx*x*y-Eqz*y*z+y/(z*z)*((vx*y-vy*x)*(vx*y-vy*x)-L*L*(vx*vx+vy*vy)))
+    
+    return eq
+
+if __name__ == "__main__":
+
+  # This is the line that performs the integration of the equation
+  # F : the right hand side of the equation
+  # V0: the intial condition (x0,vx0,y0,vy0)
+  # t0 : the initial time, usuaully 0
+  # t_end : when to stop the integration
+  # dt : the integration time step.
+  # fig_dt : the time intervals between data output for figures.
+  # The values returned:
+  # t_list : the time values at which data for a graph has been saved
+  # V_list : the values saved for graphics: as a list off [x, vx, y, vy ]   
+    
+  t_list, V_list =  ODE_RK4.runge_kutta_2nd_order_system(F, V0, t0, t_end, dt, fig_dt)
+
+  # The code below generates a number of graphs
+
+  x_list = [val[0] for val in V_list]
+  dx_list = [val[1] for val in V_list]
+  y_list = [val[2] for val in V_list]
+  dy_list = [val[3] for val in V_list]
+  r = numpy.sqrt(numpy.array(x_list)*numpy.array(x_list)+numpy.array(y_list)*numpy.array(y_list))
+  r_dot = (numpy.array(x_list)*numpy.array(dx_list)+numpy.array(y_list)*numpy.array(dy_list))/r
+  turning_points = numpy.where((r_dot[:-1] > 0) & (r_dot[1:] <= 0))[0]
+  angle_1 = numpy.arctan2(y_list[0], x_list[0])
+  angle_2 = numpy.arctan2(y_list[turning_points[-1]], x_list[turning_points[-1]])
+  precession_angle = angle_2 - angle_1
+  if precession_angle > numpy.pi / 2:
+      precession_angle -= numpy.pi
+  elif precession_angle < -numpy.pi / 2:
+      precession_angle += numpy.pi
+  print(precession_angle) #simulatied angle of precession
+  print(turning_points[-1] * fig_dt) #last value of t for theoretical angle calculation
+
+  # Plot x,y trajectory
+  y_list = [val[2] for val in V_list]
+  plt.plot(x_list, y_list, label="($x_0$,$y_0$) = ("+str(V0[0])+","+str(V0[2])+") \n ($\dot{x}_0$,$\dot{y}_0$) = ("+str(V0[1])+","+str(V0[3])+") \n $\gamma$ = "+str(gamma))
+  plt.tick_params(axis='both', labelsize=14)
+  plt.xlabel("x", fontsize=20)
+  plt.ylabel("y", fontsize=20)
+  plt.legend(loc="upper left",fontsize=14)
+  plt.axis('equal')
+  plt.tight_layout(rect=[0.02, 0, 0.98, 1], pad=0.5)
+  #plt.savefig('Question5_2.png')
+  plt.show()
